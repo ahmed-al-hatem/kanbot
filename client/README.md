@@ -6,7 +6,7 @@
 > four-column board and an assistant that drafts todos, plans sprints and summarises them. The
 > Express API in [`server/`](../server/) is the contract and was not changed.
 
-**Live:** **<https://ahmadhatem.dev/kanbot>** — log in with `demo@kanbot.dev` / `password123`
+**Live:** **<https://kanbot.ahmadhatem.dev>** — log in with `demo@kanbot.dev` / `password123`
 (data resets to the seed on every server restart; see [§12 Deployment](#12-deployment)).
 
 **Status:** complete — every functional requirement (AUTH, PRJ, BL, SPR, AI) is done; see
@@ -21,7 +21,7 @@ flag turns it off — see [§9 Enhancements](#9-enhancements).
 
 | You want to…                                      | Go to                                                                                                    |
 | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Try the app                                       | <https://ahmadhatem.dev/kanbot> (`demo@kanbot.dev` / `password123`), or [§2](#2-getting-started) locally |
+| Try the app                                       | <https://kanbot.ahmadhatem.dev> (`demo@kanbot.dev` / `password123`), or [§2](#2-getting-started) locally |
 | Check a requirement (AUTH, PRJ, BL, SPR, AI, NFR) | [§7 Progress](#7-progress) — one row per ID with how it is met                                           |
 | See the UI library and design choices, and why    | [§4 Tech stack](#4-tech-stack-and-why) · [§6 Design](#6-design-implementation)                           |
 | See where we chose something the spec doesn't say | [§8 Decisions](#8-decisions) · [deviations from the design](#deviations-from-the-design-and-why)         |
@@ -386,7 +386,7 @@ The design deviations are in [§6](#deviations-from-the-design-and-why); the res
 | i18n         | Arabic e2e is a second Playwright project (`chromium-ar`, Arabic in `storageState`) running `*.ar.spec.ts`; the e2e build has `VITE_FEATURE_AR=true`                                                                                                  | The English specs run exactly as before; Arabic strings are copied from `ar.ts`, which Node can't import (it loads the font CSS)                                                                                                                                      |
 | i18n         | The ع / EN segments are named «ع — العربية» / «EN — English» (visible text first, no parentheses: axe ignores parenthesised words), not just the language                                                                                             | With Arabic on in the e2e build, axe found `label-content-name-mismatch` (WCAG 2.5.3): the visible "EN" wasn't in the name "English"                                                                                                                                  |
 | i18n         | No `margin: -1px` on hidden 1px boxes (`.visually-hidden`, the rail's hidden labels), and dnd-kit's live region gets `margin: 0 !important`                                                                                                           | In RTL the left is the scrollable end: a box at x = −1px made the page 1px wider on Linux CI (`mobile.ar`), which now also checks that nothing outside a scroller crosses either edge                                                                                 |
-| Deployment   | The app is served from `/kanbot/` (`ahmadhatem.dev/kanbot`), set by `BASE_PATH` at build time only                                                                                                                                                    | One domain for several projects; development and tests are unchanged at `/`                                                                                                                                                                                           |
+| Deployment   | The app is served from the root of `kanbot.ahmadhatem.dev` (`BASE_PATH` unset); old `ahmadhatem.dev/kanbot/…` links get a 301 to it                                                                                                                   | One subdomain per project, no base path to maintain; development and tests are unchanged at `/`                                                                                                                                                                                         |
 
 ## 9. Enhancements
 
@@ -480,7 +480,7 @@ every PR and on `main`; `e2e` after it (server `npm ci` + `.env` from the exampl
 
 |     | URL                                   | Host                     |
 | --- | ------------------------------------- | ------------------------ |
-| App | <https://ahmadhatem.dev/kanbot>       | Vercel                   |
+| App | <https://kanbot.ahmadhatem.dev>       | Vercel                   |
 | API | <https://kanbot-api.onrender.com/api> | Render, Free web service |
 
 One repository, two services, each building only its own folder:
@@ -490,8 +490,8 @@ One repository, two services, each building only its own folder:
 | Root Directory | `server`                                                | `client`                                                                          |
 | Builds when    | Build Filter `server/**` changes                        | Ignored Build Step `git diff HEAD^ HEAD --quiet -- .` finds a change in `client/` |
 | Runtime        | `NODE_VERSION=22`                                       | Node 24                                                                           |
-| Build          | `npm ci --include=dev && npm run build && npm run seed` | `BASE_PATH=/kanbot/ npm run build` → `dist/kanbot/`                               |
-| Start / serve  | `npm start`, health check `/api/health`                 | Static `dist/` (app in `dist/kanbot/`) + `vercel.json`                            |
+| Build          | `npm ci --include=dev && npm run build && npm run seed` | `npm run build` → `dist/`                                                         |
+| Start / serve  | `npm start`, health check `/api/health`                 | Static `dist/` + `vercel.json`                                                    |
 
 `--include=dev` is needed because `NODE_ENV=production` makes `npm ci` skip dev dependencies, and
 the build needs `tsc` and the seed needs `tsx`.
@@ -518,19 +518,20 @@ flash). **To turn Arabic off again:** in Vercel → Settings → Environment Var
 the latest deployment without the build cache. The app then runs in English whatever visitors
 saved, and no switcher shows; their saved choice comes back if the flag is turned on again.
 
-**Under `/kanbot`.** `ahmadhatem.dev` belongs to another Vercel project (`matharium`), which has one
-routing rule (Vercel → matharium → Routing, not in this repo) that proxies `/kanbot` and everything
-under it to `https://kanbot-ai.vercel.app/kanbot/…`. `ahmadhatem.dev` itself redirects to `www`. The
-build gets its folder from `BASE_PATH` (set in [`vercel.json`](vercel.json); unset in development and
-tests, where the app stays at `/`), and Vite's `base`, the router's `basename` and the API URL all
-follow it. Old `kanbot-ai.vercel.app/…` links redirect to the same page under `/kanbot`.
+**On a subdomain.** The app is served at the root of `https://kanbot.ahmadhatem.dev` (a custom
+domain of this Vercel project; DNS is a DNS-only CNAME in Cloudflare). It used to live under
+`ahmadhatem.dev/kanbot`, proxied by the `matharium` project; that proxy rule was replaced by a 301
+redirect to `https://kanbot.ahmadhatem.dev/…` (Vercel → matharium → Routing, not in this repo).
+`vercel.json` also redirects `/kanbot/…` to `/…`, so old `kanbot-ai.vercel.app/kanbot/…` links keep
+working. `BASE_PATH` is no longer set in the build; Vite's `base`, the router's `basename` and the
+API URL still follow it if it is ever set again.
 
-**Same origin through Vercel.** `vercel.json` rewrites `/kanbot/api/*` to
+**Same origin through Vercel.** `vercel.json` rewrites `/api/*` to
 `https://kanbot-api.onrender.com/api/*`, so the browser only ever talks to one origin — no CORS, the
-same `VITE_API_URL=/api` as in development (a relative value is put under the app's folder). It also
-has the SPA fallback (every other path under `/kanbot` → `index.html`, so deep links and reloads
+same `VITE_API_URL=/api` as in development. It also
+has the SPA fallback (every other path → `index.html`, so deep links and reloads
 work), `Cache-Control: public, max-age=31536000, immutable` for the hashed files in
-`/kanbot/assets/`, and basic security headers (`X-Content-Type-Options: nosniff`,
+`/assets/`, and basic security headers (`X-Content-Type-Options: nosniff`,
 `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`).
 
 **Data.** The server keeps everything in one JSON file and can't be changed (plan §2). Render's

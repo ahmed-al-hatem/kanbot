@@ -1,27 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "BASE_PATH=/kanbot/ npm run build",
   "outputDirectory": "dist",
-  "redirects": [
-    { "source": "/", "destination": "/kanbot/", "permanent": false },
-    {
-      "source": "/:path((?!kanbot$|kanbot/|api/).*)",
-      "destination": "/kanbot/:path",
-      "permanent": false
-    }
-  ],
+  "redirects": [{ "source": "/kanbot/:path*", "destination": "/:path*", "permanent": true }],
   "rewrites": [
-    {
-      "source": "/kanbot/api/:path*",
-      "destination": "https://kanbot-api.onrender.com/api/:path*"
-    },
     { "source": "/api/:path*", "destination": "https://kanbot-api.onrender.com/api/:path*" },
-    { "source": "/kanbot", "destination": "/kanbot/index.html" },
-    { "source": "/kanbot/:path((?!assets/).*)", "destination": "/kanbot/index.html" }
+    { "source": "/:path((?!assets/|api/).*)", "destination": "/index.html" }
   ],
   "headers": [
     {
-      "source": "/kanbot/assets/(.*)",
+      "source": "/assets/(.*)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     },
     {
