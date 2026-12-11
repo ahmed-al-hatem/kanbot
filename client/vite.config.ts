@@ -9,8 +9,15 @@ const proxy: Record<string, ProxyOptions> = {
   '/api': { target: 'http://localhost:4000', changeOrigin: true },
 };
 
+// The folder the app is served from. Production builds with "/kanbot/" (vercel.json), for
+// ahmadhatem.dev/kanbot; everything else stays at "/".
+const base = process.env.BASE_PATH ?? '/';
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
+  base,
+  // The files go in the same folder as their URL: dist/kanbot/ for "/kanbot/".
+  build: { outDir: `dist${base}` },
   plugins: [
     react(),
     // `npm run analyze` writes stats.html with gzip sizes (target: initial JS < ~120 KB gz).

@@ -2,10 +2,14 @@ import { Component, type ReactNode } from 'react';
 import { Logo } from '@/components/Logo/Logo';
 import { getT, type Messages } from '@/i18n';
 import { en } from '@/i18n/messages/en';
+import { BASE_PATH } from '@/lib/basePath';
 import { cx } from '@/lib/cx';
 import { titleOf } from '@/lib/documentTitle';
 import { isChunkLoadError, reloadPage } from './chunkError';
 import styles from './ErrorPage.module.css';
+
+/** A plain link outside the router, so it needs the app's folder itself. */
+const PROJECTS_HREF = `${BASE_PATH}/projects`;
 
 /**
  * The messages for the crash screen. It may render outside the providers, or because the
@@ -68,7 +72,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
               {copy.reload}
             </button>
             {!update && (
-              <a className={styles.plainLink} href="/projects">
+              <a className={styles.plainLink} href={PROJECTS_HREF}>
                 {t.notFound.goToProjects}
               </a>
             )}

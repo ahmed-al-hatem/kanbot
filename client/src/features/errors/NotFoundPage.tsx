@@ -4,6 +4,7 @@ import { Lozenge } from '@/components/Lozenge/Lozenge';
 import { Logo } from '@/components/Logo/Logo';
 import { useProjects } from '@/hooks/useProjects';
 import { getT, useT } from '@/i18n';
+import { BASE_PATH } from '@/lib/basePath';
 import { cx } from '@/lib/cx';
 import { useDocumentTitle } from '@/lib/documentTitle';
 import { useAssistant } from '@/stores/assistant';
@@ -85,6 +86,7 @@ function NotFoundContent({ cause, activeSprintTo, onAskAi }: NotFoundContentProp
       <code className={styles.path} title={path}>
         <span className="visually-hidden">{t.notFound.requested}</span>
         {window.location.host}
+        {BASE_PATH}
         {path}
       </code>
       <div className={styles.actions}>
