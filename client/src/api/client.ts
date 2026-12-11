@@ -1,3 +1,4 @@
+import { BASE_PATH } from '@/lib/basePath';
 import { useSession } from '@/stores/session';
 import { ApiError, NETWORK_ERROR_MESSAGE, TIMEOUT_MESSAGE, toApiError } from './errors';
 
@@ -17,7 +18,9 @@ export interface RequestOptions {
 export const DEFAULT_TIMEOUT_MS = 15_000;
 export const AI_TIMEOUT_MS = 45_000;
 
-const API_URL = import.meta.env.VITE_API_URL ?? '/api';
+const configured = import.meta.env.VITE_API_URL ?? '/api';
+// A relative URL lives under the app's folder ("/kanbot/api" in production); a full one is kept.
+const API_URL = configured.startsWith('/') ? `${BASE_PATH}${configured}` : configured;
 
 /** Paths where a 401 means "wrong credentials", not "session expired". */
 const NO_EXPIRE_PATHS = new Set(['/auth/login']);

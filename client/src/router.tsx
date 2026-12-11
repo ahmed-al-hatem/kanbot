@@ -3,6 +3,7 @@ import { AppLoading } from '@/app/AppLoading';
 import { GuestRoute } from '@/features/auth/GuestRoute';
 import { ProtectedRoute } from '@/features/auth/ProtectedRoute';
 import { RootErrorBoundary, RouteErrorBoundary } from '@/features/errors/RouteErrorBoundary';
+import { BASE_PATH } from '@/lib/basePath';
 import { NOT_FOUND_HANDLE } from '@/lib/routeHandle';
 import { pageChunks } from '@/routeChunks';
 
@@ -113,4 +114,4 @@ export const routes: RouteObject[] = [
   },
 ];
 
-export const router = createBrowserRouter(routes);
+export const router = createBrowserRouter(routes, { basename: BASE_PATH || '/' });
