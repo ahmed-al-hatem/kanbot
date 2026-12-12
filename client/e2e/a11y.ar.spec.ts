@@ -30,6 +30,16 @@ for (const scheme of ['light', 'dark'] as const) {
         expect(page.getByRole('heading', { name: 'أنشئ حسابك', level: 1 })).toBeVisible(),
       );
 
+      await page.goto('/');
+      await check(page, `landing (${scheme}, ar)`, () =>
+        expect(
+          page.getByRole('heading', {
+            name: 'لوحة السبرنت الخاصة بك، مع زميل ذكاء اصطناعي.',
+            level: 1,
+          }),
+        ).toBeVisible(),
+      );
+
       await page.goto('/no-such-page');
       await check(page, `404 signed out (${scheme}, ar)`, () =>
         expect(page.getByRole('heading', { name: 'لم نعثر على هذه الصفحة' })).toBeVisible(),
