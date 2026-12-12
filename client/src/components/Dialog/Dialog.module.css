@@ -4,6 +4,8 @@
   inset: 0;
   z-index: 30;
   display: grid;
+  /* Not `auto`: wide content (the AI drafts table) would stretch the panel past a phone's screen. */
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   padding: var(--space-400) var(--space-300);
   overflow-y: auto;
