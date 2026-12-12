@@ -65,6 +65,15 @@
   --logo-bg: #4f46e5;
   --logo-fg: #ffffff;
   --logo-accent: #22c55e;
+
+  /* Landing page: where the hero glow sits (behind the screenshot, so it mirrors in RTL). */
+  --landing-glow-x: 78%;
+  --landing-glow-edge: 100%;
+}
+
+:root[dir='rtl'] {
+  --landing-glow-x: 22%;
+  --landing-glow-edge: 0%;
 }
 
 /*
@@ -101,6 +110,8 @@
   --lz-gray-bg:#DDDEE1; --lz-gray-fg:#1E1F21;
   --av-1:#4F46E5; --av-2:#1F845A; --av-3:#AE4787; --av-4:#BD5B00; --av-fg:#FFFFFF;
   --flag:#292A2E; --flag-fg:#FFFFFF;
+  --landing-hero-glow:radial-gradient(900px 520px at var(--landing-glow-x) -8%, #EEF2FFE6 0%, #EEF2FF00 70%), radial-gradient(640px 420px at var(--landing-glow-edge) 30%, #4F46E512 0%, #4F46E500 70%);
+  --landing-ai-wash:#F3FCF8;
 }
 .dark {
   --surface:#1F1F21; --surface-hovered:#242528; --surface-pressed:#303134; --surface-sunken:#18191A; --surface-raised:#242528; --surface-overlay:#2B2C2F;
@@ -124,4 +135,6 @@
   --lz-gray-bg:#4B4D51; --lz-gray-fg:#E2E3E4;
   --av-1:#818CF8; --av-2:#4BCE97; --av-3:#E774BB; --av-4:#FCA700; --av-fg:#1F1F21;
   --flag:#CECFD2; --flag-fg:#1F1F21;
+  --landing-hero-glow:radial-gradient(900px 520px at var(--landing-glow-x) -8%, #25274ACC 0%, #25274A00 70%), radial-gradient(640px 420px at var(--landing-glow-edge) 30%, #818CF81A 0%, #818CF800 70%);
+  --landing-ai-wash:#1A2420;
 }

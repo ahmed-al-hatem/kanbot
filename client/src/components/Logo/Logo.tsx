@@ -3,8 +3,8 @@ import { APP_NAME } from '@/lib/documentTitle';
 import styles from './Logo.module.css';
 
 interface LogoProps {
-  /** 36 on the auth card, 28 in the sidebar, 24 in the mobile bar (DESIGN §5.4). */
-  size?: 24 | 28 | 36;
+  /** 36 on the auth card, 28 in the sidebar, 24 in the mobile bar (DESIGN §5.4), 56 on the landing page. */
+  size?: 24 | 28 | 36 | 56;
   /** Show the "Kanbot" wordmark next to the mark. */
   wordmark?: boolean;
 }
