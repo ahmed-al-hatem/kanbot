@@ -20,7 +20,7 @@ export const hashOf = (id: SectionId) => `#${id}`;
 export const NAV_SECTIONS = [SECTION.features, SECTION.how, SECTION.ai, SECTION.faq] as const;
 
 /** The address drawn in the hero's browser frame. */
-export const SITE_ADDRESS = 'ahmadhatem.dev/kanbot';
+export const SITE_ADDRESS = 'kanbot.ahmadhatem.dev';
 
 export const GITHUB_URL = 'https://github.com/ahmed-al-hatem/kanbot';
 export const DOCS_URL = `${GITHUB_URL}/blob/main/client/README.md`;
