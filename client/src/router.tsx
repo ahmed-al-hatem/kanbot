@@ -24,7 +24,7 @@ const devRoutes: RouteObject[] = import.meta.env.DEV
   : [];
 
 /**
- * Guest pages, then the private layout (plan §4, IMPLEMENTATION-PLAN §3.1): the guard, the
+ * Guest pages (the landing page at `/` included), then the private layout (plan §4, IMPLEMENTATION-PLAN §3.1): the guard, the
  * app shell, then Projects and the project pages. Every page is lazy-loaded (plan §5.4); the
  * guards are tiny and load with the app.
  *
@@ -43,6 +43,11 @@ export const routes: RouteObject[] = [
       {
         Component: GuestRoute,
         children: [
+          // The landing page; GuestRoute sends signed-in visitors on to Projects.
+          {
+            path: '/',
+            lazy: async () => ({ Component: (await pageChunks.landing()).LandingPage }),
+          },
           {
             path: '/login',
             lazy: async () => {
@@ -75,7 +80,6 @@ export const routes: RouteObject[] = [
               {
                 ErrorBoundary: RouteErrorBoundary,
                 children: [
-                  { path: '/', element: <Navigate to="/projects" replace /> },
                   {
                     path: '/projects',
                     lazy: async () => ({ Component: (await pageChunks.projects()).ProjectsPage }),

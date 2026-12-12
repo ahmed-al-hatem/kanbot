@@ -13,6 +13,7 @@ import { errorMessage } from '@/i18n/errors';
 import { applyLocalizedServerErrors, onInvalidSubmit, useLocalizedErrors } from '@/lib/formErrors';
 import { useSession } from '@/stores/session';
 import { AuthHeading, AuthLayout } from './AuthLayout';
+import { DEMO_ACCOUNT, isDemoLogin } from './demoAccount';
 import { withRedirect } from './redirect';
 import { loginSchema } from './schemas';
 import styles from './AuthLayout.module.css';
@@ -49,7 +50,8 @@ export function LoginPage() {
   } = useForm({
     resolver: zodResolver(schema),
     mode: 'onTouched',
-    defaultValues: { email: '', password: '' },
+    // The landing page's demo links open this page with the public demo account filled in.
+    defaultValues: isDemoLogin(search) ? DEMO_ACCOUNT : { email: '', password: '' },
   });
   const setServerError = useLocalizedErrors({ errors, setError, trigger });
 

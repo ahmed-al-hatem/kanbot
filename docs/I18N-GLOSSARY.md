@@ -190,3 +190,8 @@ term is added here first. Plan: [FRONTEND-PLAN.en.md §11](FRONTEND-PLAN.en.md#1
 | This project / sprint / todo doesn't exist | هذا المشروع / السبرنت / البند غير موجود | 404 causes |
 | Something went wrong · A new version is available | حدث خطأ ما · يتوفر إصدار جديد | Error boundaries |
 | Reload · Update · Update available | إعادة التحميل · تحديث · يتوفر تحديث | Not «إعادة المحاولة», which is Try again |
+| Try the demo · Try the live demo | جرّب العرض التجريبي · جرّب العرض الحي | Landing page (canvas `LandingAr.dc.html`) |
+| Demo account · Copy details | الحساب التجريبي · نسخ البيانات | Landing |
+| Features · How it works · Questions (FAQ) | الميزات · كيف يعمل · الأسئلة | Landing sections |
+| AI teammate · Draft todos | زميل ذكاء اصطناعي · صياغة البنود | Landing |
+| Docs (footer) | التوثيق | Landing |

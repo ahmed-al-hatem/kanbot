@@ -17,6 +17,7 @@
     "test": "vitest",
     "e2e": "playwright test",
     "icons": "node scripts/extract-icons.mjs",
+    "shots": "node scripts/capture-landing.mjs",
     "analyze": "vite build --mode analyze"
   },
   "dependencies": {

@@ -3,6 +3,7 @@
  * prefetched chunk is the very module the route loads.
  */
 export const pageChunks = {
+  landing: () => import('@/features/landing/LandingPage'),
   shell: () => import('@/features/shell/AppShell'),
   projects: () => import('@/features/projects/ProjectsPage'),
   project: () => import('@/features/shell/ProjectLayout'),

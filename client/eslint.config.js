@@ -34,6 +34,8 @@ const NON_TEXT_LITERALS = [
   ...['pencil', 'refresh', 'show-more-horizontal', 'spaces', 'status-error', 'theme'],
   ...['warning-outline', 'drag-handle-vertical', 'backlog', 'board', 'sprint', 'bug'],
   ...['send', 'status-warning', 'check-circle'],
+  // Landing page: the hero screenshot's name and the sign-up route.
+  ...['hero', '/register'],
   // Global class names, ids, test ids, routes and shortcut targets.
   ...['visually-hidden', 'kb-page', 'kb-pop', 'page-body', 'meta', 'main', 'project-search'],
   ...['live-polite', 'live-assertive', '#main', '/login', '/projects', 'create'],

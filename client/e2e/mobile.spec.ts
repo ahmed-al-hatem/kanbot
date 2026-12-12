@@ -50,3 +50,24 @@ test('390px: mobile nav and 85vw board columns (NFR-4)', async ({ page, request 
   await expect(main).toBeHidden();
   await expect(hamburger).toHaveAttribute('aria-expanded', 'false');
 });
+
+test('390px: Generate todos fits the screen, its drafts table scrolls inside', async ({
+  page,
+  request,
+}) => {
+  const { api } = await registerViaApi(request);
+  const { project } = await projectWithActiveSprint(api);
+  await openSignedIn(page, api.token, `/projects/${project.id}/backlog`);
+  await page.getByRole('button', { name: 'Generate todos' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Generate todos with AI' });
+  await dialog.getByLabel('Describe the feature').fill('User profile page');
+  await dialog.getByRole('button', { name: 'Generate', exact: true }).click();
+  await expect(dialog.getByRole('heading', { name: /^Suggested todos/ })).toBeVisible({
+    timeout: 50_000,
+  });
+
+  const box = await dialog.boundingBox();
+  expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+  expect((box?.x ?? 0) + (box?.width ?? 391)).toBeLessThanOrEqual(390);
+  await expect(dialog.getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
+});

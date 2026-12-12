@@ -30,6 +30,13 @@ for (const scheme of ['light', 'dark'] as const) {
         expect(page.getByRole('heading', { name: 'Create your account', level: 1 })).toBeVisible(),
       );
 
+      await page.goto('/');
+      await check(page, `landing (${scheme})`, () =>
+        expect(
+          page.getByRole('heading', { name: 'Your sprint board with an AI teammate.', level: 1 }),
+        ).toBeVisible(),
+      );
+
       await page.goto('/no-such-page');
       await check(page, `404 signed out (${scheme})`, () =>
         expect(page.getByRole('heading', { name: "We can't find that page" })).toBeVisible(),

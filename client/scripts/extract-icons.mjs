@@ -50,6 +50,11 @@ const ICONS = {
   'lock-locked': '@atlaskit/icon/core/lock-locked',
   // Language switcher (RTL & Arabic, PR R1): the canvas's globe.
   globe: '@atlaskit/icon/core/globe',
+  // Landing page: feature tiles and the "details" list.
+  'chart-bar': '@atlaskit/icon/core/chart-bar',
+  keyboard: '@atlaskit/icon-lab/core/keyboard',
+  'device-mobile': '@atlaskit/icon/core/device-mobile',
+  accessibility: '@atlaskit/icon/core/accessibility',
 };
 
 const GLYPH = /dangerouslySetGlyph:\s*`([^`]*)`/;

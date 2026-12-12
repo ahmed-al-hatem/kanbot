@@ -142,6 +142,206 @@ export const en = {
     status504: 'Gateway timeout',
   },
 
+  /** The public landing page at `/` (signed-out visitors). */
+  landing: {
+    pageTitle: 'Kanbot — Your sprint board with an AI teammate',
+    home: 'Kanbot home',
+    tagline: 'Your sprint board with an AI teammate.',
+    nav: {
+      sections: 'Sections',
+      menu: 'Menu',
+      openMenu: 'Open menu',
+      closeMenu: 'Close menu',
+      features: 'Features',
+      how: 'How it works',
+      ai: 'AI',
+      faq: 'FAQ',
+      tryDemo: 'Try the demo',
+      backToTop: 'Back to top',
+    },
+    cta: {
+      demo: 'Try the live demo',
+      register: 'Create an account',
+    },
+    hero: {
+      eyebrow: 'Personal sprint board',
+      lead: 'Plan sprints, move work across a calm four-column board, and let AI draft todos, plan capacity and summarise each sprint.',
+      note: 'Free. No card, and no sign-up for the demo.',
+      shot: "Kanbot's Active Sprint board for Sprint 3 with To Do, In Progress, In Review and Done columns, and the AI assistant panel open beside it",
+      /** The small animated card over the screenshot (decorative). */
+      demoCard: 'Sprint progress bar',
+      drafting: 'Kanbot is drafting todos',
+      draftLayout: 'Profile page layout',
+      draftAvatar: 'Avatar upload',
+    },
+    problem: {
+      line1: "Lists don't plan. Jira is too much.",
+      line2: 'Kanbot is the sprint tool sized for one.',
+      lists: {
+        title: 'To-do lists',
+        points: [
+          'Good at capturing, quiet about priorities',
+          'No answer to “what am I doing this week?”',
+          'No record of how last week went',
+        ],
+      },
+      kanbot: {
+        title: 'Kanbot',
+        points: [
+          'A backlog in priority order',
+          'One time-boxed sprint at a time',
+          'A history that shows how each sprint went',
+        ],
+      },
+      trackers: {
+        title: 'Team trackers',
+        points: [
+          'Built for teams, roles and workflows',
+          'Setup takes longer than the work',
+          'Too heavy for one person',
+        ],
+      },
+    },
+    features: {
+      eyebrow: 'Features',
+      title: 'Plan like a team, work like one person.',
+      lead: 'A backlog, sprints and a four-column board, without the setup a team tool needs.',
+      backlog: {
+        title: 'Backlog in priority order',
+        text: 'Every todo in one list. Drag to reorder, filter by priority or type, and add a todo with Enter.',
+      },
+      sprints: {
+        title: 'Time-boxed sprints',
+        text: 'Plan the next sprint with dates and a goal. Start it when the current one is done.',
+      },
+      board: {
+        title: 'A four-column board',
+        text: 'To Do, In Progress, In Review and Done. Drag cards, or move them with the arrow keys.',
+      },
+      history: {
+        title: 'Sprint history with stats',
+        text: 'Completed todos, points done and what carried over, for every sprint you close.',
+      },
+    },
+    how: {
+      eyebrow: 'How it works',
+      title: 'One sprint, start to finish.',
+      steps: [
+        { title: 'Create a project', text: 'Name it, pick a key like KAN.' },
+        { title: 'Fill the backlog', text: 'Type todos, or let AI draft them.' },
+        { title: 'Plan the sprint', text: 'Pick todos that fit your capacity.' },
+        { title: 'Run the board', text: 'Move cards from To Do to Done.' },
+        { title: 'Close and review', text: 'Carry over the rest, read the summary.' },
+      ],
+    },
+    ai: {
+      eyebrow: 'AI',
+      title: 'An AI teammate that drafts. You decide.',
+      lead: "Kanbot's AI suggests todos, plans and summaries from your real backlog and sprint.",
+      trust: 'Nothing is saved until you confirm.',
+      generate: {
+        title: 'Draft todos from one sentence',
+        text: 'Describe a feature. Review the drafts, edit them, and add the ones you want.',
+        shot: 'The Generate todos dialog with five suggested todos for a user profile page, each with a type, priority and points',
+      },
+      plan: {
+        title: 'Plan within capacity',
+        text: 'Set your story points. Kanbot picks high-priority todos first and explains why.',
+        shot: 'The Plan sprint dialog showing selected backlog todos against a 13-point capacity and the reasons for the plan',
+      },
+      chat: {
+        title: 'Ask about your project',
+        text: 'Open the assistant from any page to break down work or check how the sprint is going.',
+        shot: 'The Kanbot Assistant panel with a conversation about breaking a feature into draft todos',
+      },
+      summary: {
+        title: 'Summaries that write themselves',
+        text: "When you close a sprint, ask for its highlights, what didn't finish and what to try next.",
+        shot: "The Sprints page with Sprint 2's stats and its AI summary of highlights, unfinished work and suggestions",
+      },
+    },
+    craft: {
+      title: 'Built with care for the details.',
+      theme: { title: 'Light and dark', text: 'Both themes, switched in one click.' },
+      /** Rendered through `KeyHint`: the tokens become key caps. */
+      keyboard: { title: 'Keyboard-first', text: 'Move cards with {left} {right} {up} {down}.' },
+      undo: {
+        title: 'Drag and drop with undo',
+        text: 'Moved a card by mistake? Undo it from the toast.',
+      },
+      mobile: { title: 'Works on mobile', text: 'The board scrolls column by column.' },
+      accessible: {
+        title: 'Accessible',
+        text: 'Focus rings, screen-reader labels and WCAG AA contrast.',
+      },
+      offline: {
+        title: 'Offline banner',
+        text: "Lose your connection and Kanbot tells you, then refreshes when it's back.",
+      },
+    },
+    demo: {
+      title: 'Try it with the demo account — no sign-up.',
+      lead: 'Log in with these details. The demo has a real project, KAN, with a sprint in progress.',
+      note: 'The demo data resets to its starting state now and then, and the first request after a quiet spell can take a few seconds.',
+      copyEmail: 'Copy email',
+      copyPassword: 'Copy password',
+      /** Visible label, and the accessible name that starts with it. */
+      copy: 'Copy details',
+      copyLabel: 'Copy details: demo email and password',
+      copied: 'Copied',
+      emailCopied: 'Email copied',
+      passwordCopied: 'Password copied',
+      allCopied: 'Demo email and password copied',
+      copyFailed: "Couldn't copy. Select the text and copy it instead.",
+      submit: 'Log in to the demo',
+    },
+    faq: {
+      title: 'Questions',
+      lead: "Short answers about the demo, your data and what's coming.",
+      free: {
+        question: 'Is it free?',
+        answer:
+          'Yes. Kanbot is a personal project with no paid plans. The demo needs no account at all.',
+      },
+      privacy: {
+        question: 'Is my data private?',
+        answer:
+          'Your projects belong to your account and v1 has no sharing. The demo account is shared by everyone, so keep anything private out of it. This is a demo server: its data, new accounts included, resets now and then.',
+      },
+      model: {
+        question: 'Which AI does it use?',
+        answer:
+          "A hosted large language model, called from Kanbot's own server. Whatever it suggests stays a draft until you add it to your backlog or sprint.",
+      },
+      team: {
+        question: 'Can I use it with a team?',
+        answer:
+          'Not yet. v1 is built for one person: no shared projects, invitations or assignees.',
+      },
+      mobile: {
+        question: 'Does it work on mobile?',
+        answer:
+          'Yes. The app works on phones down to 390px wide, and the board scrolls one column at a time.',
+      },
+      arabic: {
+        question: 'Is there Arabic?',
+        answer:
+          'Yes, with a full right-to-left layout. Switch languages at the top of this page or inside the app; English is the default.',
+      },
+      more: 'Something else? ',
+      moreLink: 'Try the demo',
+      moreAfter: ' — it answers most questions faster than we can.',
+    },
+    final: { title: 'Ready for your next sprint?' },
+    footer: {
+      label: 'Footer',
+      app: 'App',
+      github: 'GitHub',
+      docs: 'Docs',
+      copyright: '© 2026 Ahmed Al-Hatem',
+    },
+  },
+
   auth: {
     tagline: 'Your sprint board with an AI teammate.',
     email: 'Email',
