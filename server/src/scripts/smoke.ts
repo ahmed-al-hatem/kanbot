@@ -1,16 +1,18 @@
 /**
- * End-to-end check of every endpoint with the mock AI.
- * Uses a throwaway database file; does not touch ./data.   npm run smoke
+ * End-to-end check of every endpoint with the mock AI.   npm run smoke
+ * Uses an in-memory PGlite database; never touches ./data or DATABASE_URL.
+ * To run it against a real Postgres (e.g. a Neon dev branch), set
+ * SMOKE_DATABASE_URL to an empty database — it creates users and projects there.
  */
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
-process.env.DATA_FILE = join(mkdtempSync(join(tmpdir(), 'kanbot-smoke-')), 'db.json');
+process.env.DATABASE_URL = process.env.SMOKE_DATABASE_URL ?? '';
+process.env.PGLITE_DIR = 'memory://';
 process.env.NODE_ENV = 'test';
 process.env.AI_API_KEY = ''; // always test the mock
+const { db, migrate } = await import('../db/client.js');
+await migrate();
 const { createApp } = await import('../app.js');
 
 const server = createApp().listen(0);
@@ -37,6 +39,7 @@ async function step(name: string, fn: () => Promise<void>) {
   } catch (err) {
     console.error(`  ✗ ${name}`);
     server.close();
+    await db.close();
     throw err;
   }
 }
@@ -207,4 +210,5 @@ await step("isolation: another user can't see the project", async () => {
 });
 
 server.close();
+await db.close();
 console.log(`\nAll ${passed} checks passed.`);

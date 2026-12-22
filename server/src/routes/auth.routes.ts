@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
-import { db } from '../db/store.js';
+import { db } from '../db/client.js';
+import { users } from '../db/repo.js';
 import { AppError } from '../lib/errors.js';
 import { signToken } from '../lib/jwt.js';
 import { hashPassword, verifyPassword } from '../lib/password.js';
@@ -37,7 +38,7 @@ const loginSchema = z.object({
 
 authRouter.post('/register', authLimiter, async (req, res) => {
   const body = parse(registerSchema, req.body);
-  if (db.data.users.some((u) => u.email === body.email)) {
+  if (await users.byEmail(db, body.email)) {
     throw new AppError(409, 'CONFLICT', 'An account with this email already exists.', [
       { path: 'email', message: 'An account with this email already exists.' },
     ]);
@@ -49,13 +50,13 @@ authRouter.post('/register', authLimiter, async (req, res) => {
     passwordHash: await hashPassword(body.password),
     createdAt: new Date().toISOString(),
   };
-  db.write((d) => d.users.push(user));
+  await users.insert(db, user);
   res.status(201).json({ token: signToken(user.id), user: toUser(user) } satisfies AuthResponse);
 });
 
 authRouter.post('/login', authLimiter, async (req, res) => {
   const body = parse(loginSchema, req.body);
-  const user = db.data.users.find((u) => u.email === body.email);
+  const user = await users.byEmail(db, body.email);
   if (!user || !(await verifyPassword(body.password, user.passwordHash))) {
     // Same message for both cases so emails can't be enumerated.
     throw new AppError(401, 'UNAUTHORIZED', 'Incorrect email or password.');

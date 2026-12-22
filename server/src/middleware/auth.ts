@@ -1,5 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
-import { db, type UserRecord } from '../db/store.js';
+import { db } from '../db/client.js';
+import type { UserRecord } from '../db/records.js';
+import { users } from '../db/repo.js';
 import { AppError } from '../lib/errors.js';
 import { verifyToken } from '../lib/jwt.js';
 
@@ -13,11 +15,11 @@ declare global {
 }
 
 /** Requires `Authorization: Bearer <jwt>`; attaches `req.user`. */
-export function requireAuth(req: Request, _res: Response, next: NextFunction) {
+export async function requireAuth(req: Request, _res: Response, next: NextFunction) {
   const header = req.headers.authorization ?? '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
   const payload = token ? verifyToken(token) : null;
-  const user = payload ? db.data.users.find((u) => u.id === payload.sub) : undefined;
+  const user = payload ? await users.byId(db, payload.sub) : undefined;
   if (!user) return next(new AppError(401, 'UNAUTHORIZED', 'Your session has expired. Please sign in again.'));
   req.user = user;
   next();

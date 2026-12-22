@@ -3,7 +3,8 @@ import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { aiSource, chat, generateTodos, planSprint, summarizeSprint } from '../ai/assistant.service.js';
 import { env } from '../config/env.js';
-import { db } from '../db/store.js';
+import { db } from '../db/client.js';
+import { sprints } from '../db/repo.js';
 import { AppError, conflict } from '../lib/errors.js';
 import { currentUser } from '../middleware/auth.js';
 import { parse } from '../middleware/validate.js';
@@ -35,7 +36,7 @@ aiRouter.get('/ai/status', (_req, res) => {
 });
 
 aiRouter.post('/projects/:projectId/ai/generate-todos', aiLimiter, async (req, res) => {
-  const project = getProject(currentUser(req).id, String(req.params.projectId));
+  const project = await getProject(db, currentUser(req).id, String(req.params.projectId));
   const body = parse(
     z.object({
       prompt: z.string().trim().min(3, 'Describe what you want to build').max(2000),
@@ -48,7 +49,7 @@ aiRouter.post('/projects/:projectId/ai/generate-todos', aiLimiter, async (req, r
 });
 
 aiRouter.post('/projects/:projectId/ai/plan-sprint', aiLimiter, async (req, res) => {
-  const project = getProject(currentUser(req).id, String(req.params.projectId));
+  const project = await getProject(db, currentUser(req).id, String(req.params.projectId));
   const body = parse(
     z.object({
       capacity: z.number().int('Capacity must be a whole number').min(1).max(200),
@@ -61,19 +62,22 @@ aiRouter.post('/projects/:projectId/ai/plan-sprint', aiLimiter, async (req, res)
 });
 
 aiRouter.post('/sprints/:sprintId/ai/summary', aiLimiter, async (req, res) => {
-  const { sprint, project } = getSprint(currentUser(req).id, String(req.params.sprintId));
+  const { sprint, project } = await getSprint(db, currentUser(req).id, String(req.params.sprintId));
   if (sprint.status === 'planned') throw conflict('A planned sprint has nothing to summarize yet. Start it first.');
   const content = await summarizeSprint(project, sprint);
   const summary = { content, source: aiSource(), generatedAt: now() };
-  db.write(() => {
-    sprint.summary = summary;
-    sprint.updatedAt = now();
+  // Save only the summary: the AI call took a while and the sprint may have changed meanwhile.
+  const saved = await db.transaction(async (q) => {
+    const { sprint: fresh } = await getSprint(q, currentUser(req).id, sprint.id, true);
+    Object.assign(fresh, { summary, updatedAt: now() });
+    await sprints.update(q, fresh);
+    return fresh;
   });
-  res.json({ sprint: toSprint(sprint), summary } satisfies SprintSummaryResponse);
+  res.json({ sprint: await toSprint(db, saved), summary } satisfies SprintSummaryResponse);
 });
 
 aiRouter.post('/projects/:projectId/ai/chat', aiLimiter, async (req, res) => {
-  const project = getProject(currentUser(req).id, String(req.params.projectId));
+  const project = await getProject(db, currentUser(req).id, String(req.params.projectId));
   const { messages } = parse(
     z.object({
       messages: z

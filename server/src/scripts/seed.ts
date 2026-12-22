@@ -1,11 +1,18 @@
 /**
- * Resets the database with a demo account and realistic data.   npm run seed
+ * Fills the database with a demo account and realistic data.   npm run seed
  *   demo@kanbot.dev / password123
  * One project with: a completed sprint (with summary), an active sprint
  * (todos in every column), a planned sprint, and a backlog.
+ *
+ * Development: wipes every table first, then seeds.
+ * Production (NODE_ENV=production): never wipes. Seeds only an empty
+ * database, so it is harmless if a deploy still runs it.
  */
 import { randomUUID } from 'node:crypto';
-import { db, type Data, type ProjectRecord, type SprintRecord, type TodoRecord } from '../db/store.js';
+import { env } from '../config/env.js';
+import { db, migrate } from '../db/client.js';
+import type { Data, ProjectRecord, SprintRecord, TodoRecord } from '../db/records.js';
+import { projects, sprints, todos as todosRepo, users } from '../db/repo.js';
 import { hashPassword } from '../lib/password.js';
 import { addDays, today } from '../services/board.service.js';
 import type { StoryPoints, TodoPriority, TodoStatus, TodoType } from '../types/api.js';
@@ -169,7 +176,22 @@ add(sideProject, null, [
 ]);
 
 const data: Data = { users: [user], projects: [project, sideProject], sprints: [sprint1, sprint2, sprint3], todos };
-db.reset(data);
-await db.flush();
+await migrate();
+const [{ count }] = (await db.query<{ count: number }>('SELECT count(*)::int AS count FROM users')) as [{ count: number }];
+if (env.isProduction && count > 0) {
+  console.log(`Production database already has ${count} user(s): not seeding.`);
+  await db.close();
+  process.exit(0);
+}
+
+await db.transaction(async (q) => {
+  // Todos reference sprints and projects; projects reference users.
+  await q.query('TRUNCATE todos, sprints, projects, users');
+  for (const u of data.users) await users.insert(q, u);
+  for (const p of data.projects) await projects.insert(q, p);
+  for (const s of data.sprints) await sprints.insert(q, s);
+  for (const t of data.todos) await todosRepo.insert(q, t);
+});
+await db.close();
 console.log(`Seeded ${todos.length} todos, 3 sprints, 2 projects.`);
 console.log('Log in with demo@kanbot.dev / password123');
