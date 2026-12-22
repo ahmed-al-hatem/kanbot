@@ -7,7 +7,9 @@ const schema = z.object({
   CLIENT_ORIGIN: z.string().default('http://localhost:5173'),
   JWT_SECRET: z.string().min(16).default('dev-only-jwt-secret-change-me'),
   JWT_EXPIRES_IN: z.string().default('7d'),
-  DATA_FILE: z.string().default('./data/db.json'),
+  // Postgres connection string (Neon in production). Empty → embedded PGlite in PGLITE_DIR.
+  DATABASE_URL: z.string().trim().default(''),
+  PGLITE_DIR: z.string().default('./data/pglite'),
   // AI — leave AI_API_KEY empty to use the built-in mock assistant.
   AI_API_KEY: z.string().default(''),
   AI_BASE_URL: z.string().default('https://openrouter.ai/api/v1'),
@@ -33,6 +35,9 @@ export const env = {
 if (env.aiEnabled && !env.AI_MODEL) {
   console.error('AI_API_KEY is set but AI_MODEL is empty. Set AI_MODEL in .env (see .env.example).');
   process.exit(1);
+}
+if (env.isProduction && !env.DATABASE_URL) {
+  console.warn('DATABASE_URL is not set: using embedded PGlite on local disk. On a host without a persistent disk, data is lost on every restart.');
 }
 if (env.isProduction && env.JWT_SECRET.startsWith('dev-only')) {
   console.error('JWT_SECRET must be set in production.');
