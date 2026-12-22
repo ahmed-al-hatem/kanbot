@@ -5,6 +5,7 @@
  *    so `npm run dev` works with no database server. `memory://` keeps it in RAM.
  * Both run the same SQL and the same migrations.
  */
+import { mkdirSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import pg from 'pg';
 import { env } from '../config/env.js';
@@ -55,7 +56,9 @@ function postgres(url: string): Database {
 }
 
 function pglite(dataDir: string): Database {
-  const lite = new PGlite(dataDir === 'memory://' ? undefined : dataDir);
+  const inMemory = dataDir === 'memory://';
+  if (!inMemory) mkdirSync(dataDir, { recursive: true }); // PGlite doesn't create missing parent folders
+  const lite = new PGlite(inMemory ? undefined : dataDir);
   return {
     driver: 'pglite',
     async query<T>(sql: string, params?: unknown[]) {
