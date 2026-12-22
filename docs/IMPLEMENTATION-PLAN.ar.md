@@ -38,7 +38,7 @@ npm run smoke             # optional: tests every endpoint on a throwaway DB
   ```
   أعد تشغيل الخادم. الآن يُرجع `GET /api/ai/status` القيمة `{ "mode": "ai", "model": "…" }`.
 
-تُخزَّن البيانات في `server/data/db.json` (ملف JSON). احذفه أو شغّل `npm run seed` للبدء من جديد.
+تُخزَّن البيانات في Postgres: على Neon إذا كان `DATABASE_URL` مضبوطاً، وإلا في قاعدة PGlite مضمّنة داخل `server/data/pglite`. شغّل `npm run seed` للبدء من جديد.
 
 ---
 

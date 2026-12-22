@@ -7,7 +7,7 @@
 > Express API in [`server/`](../server/) is the contract and was not changed.
 
 **Live:** **<https://kanbot.ahmadhatem.dev>** — log in with `demo@kanbot.dev` / `password123`
-(data resets to the seed on every server restart; see [§12 Deployment](#12-deployment)).
+(data is kept in Postgres on Neon once `DATABASE_URL` is set on Render; see [§12 Deployment](#12-deployment)).
 
 **Status:** complete — every functional requirement (AUTH, PRJ, BL, SPR, AI) is done; see
 [§7 Progress](#7-progress). Built phase by phase from [`docs/FRONTEND-PLAN.en.md`](../docs/FRONTEND-PLAN.en.md).
@@ -349,7 +349,7 @@ The design deviations are in [§6](#deviations-from-the-design-and-why); the res
 | Performance  | Error screens and toast icons kept out of the startup chunk; Radix, forms, dnd-kit and Markdown lazy                                                                                                                                                  | About 134 kB gz of initial JS (133 before the landing page, whose own chunk is 6.5 kB); the rest is React, React Router and TanStack Query                                                                                                                            |
 | Security     | `npm audit`: no fix applied                                                                                                                                                                                                                           | 0 advisories in production dependencies; the 7 moderate are one dev-only `minimatch` ReDoS inside `typescript-eslint` whose patterns are our own config                                                                                                               |
 | Titles       | `useDocumentTitle()` stack instead of React 19 `<title>`                                                                                                                                                                                              | Todo details' title wins while open and the page's comes back on close                                                                                                                                                                                                |
-| E2E          | Each test registers its own user over the API; the API runs with `NODE_ENV=test` and `DATA_FILE=./data/e2e-db.json` when Playwright starts it; mock AI unless `E2E_REAL_AI=1`                                                                         | No seed, no wiped local data, no auth/AI rate limits (the server skips them in test mode); known mock answers make exact assertions possible, real-AI runs stay structural                                                                                            |
+| E2E          | Each test registers its own user over the API; the API runs with `NODE_ENV=test` and its own embedded database (`PGLITE_DIR=./data/e2e-pglite`, empty `DATABASE_URL`) when Playwright starts it; mock AI unless `E2E_REAL_AI=1`                       | No seed, no wiped local data, no auth/AI rate limits (the server skips them in test mode); known mock answers make exact assertions possible, real-AI runs stay structural                                                                                            |
 | E2E          | axe runs as a soft assertion with reduced motion                                                                                                                                                                                                      | One run reports every page's violations; axe never measures text mid-fade                                                                                                                                                                                             |
 | i18n         | Typed dictionaries + native `Intl`, no i18n library; `t.section.fn(n)` access, never string keys                                                                                                                                                      | Two locales; a missing key or wrong parameter is a type error; nothing to download                                                                                                                                                                                    |
 | i18n         | A new visitor always starts in English; the choice is saved in `kanbot.locale`; the URL doesn't change                                                                                                                                                | No surprise on shared links or for the reviewer; no locale segment in every route                                                                                                                                                                                     |
@@ -486,7 +486,7 @@ every PR and on `main`; `e2e` after it (server `npm ci` + `.env` from the exampl
 - **Arabic — dnd-kit keyboard drags:** dnd-kit's keyboard sensor scrolls with the same `scrollLeft` assumption as its auto-scroll; only the backlog uses it, and its lists are vertical, so no horizontal keyboard drag exists to hit it.
 - **Arabic — edge scroll by touch:** the RTL board edge scroll is checked with a mouse drag in e2e (900px); a long-press touch drag toward the left edge is checked in code only.
 - **Arabic — e2e texts are copied:** `e2e/*.ar.spec.ts` and `e2e/arabic.ts` repeat Arabic strings from `ar.ts` (Node can't import it: it loads the font CSS); a wording change there needs the same change in the specs.
-- **Deployment — data resets:** the live API stores its data in a JSON file on Render's free tier, which has no persistent disk, so every server deploy or restart resets it to the seed (the demo account always exists). See [§12](#12-deployment).
+- **Deployment — data resets until `DATABASE_URL` is set:** the server stores its data in Postgres. Without `DATABASE_URL` it falls back to an embedded database on local disk, and Render's free tier has no persistent disk, so that copy resets on every deploy or restart. See [§12](#12-deployment).
 - **Deployment — shared auth rate limit:** the server doesn't set `trust proxy`, so behind Render's proxy every visitor shares one IP for the auth limiter (50 requests / 15 min). A busy demo can get 429 on log in / sign up for everyone until the window passes.
 - **Deployment — real AI limits:** the live API uses a real model on a free plan; once its daily limit is reached the AI returns 429 / 502, and the UI shows the server's message with Try again.
 
@@ -499,16 +499,17 @@ every PR and on `main`; `e2e` after it (server `npm ci` + `.env` from the exampl
 
 One repository, two services, each building only its own folder:
 
-|                | Render (`server/`)                                      | Vercel (`client/`)                                                                |
-| -------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Root Directory | `server`                                                | `client`                                                                          |
-| Builds when    | Build Filter `server/**` changes                        | Ignored Build Step `git diff HEAD^ HEAD --quiet -- .` finds a change in `client/` |
-| Runtime        | `NODE_VERSION=22`                                       | Node 24                                                                           |
-| Build          | `npm ci --include=dev && npm run build && npm run seed` | `npm run build` → `dist/`                                                         |
-| Start / serve  | `npm start`, health check `/api/health`                 | Static `dist/` + `vercel.json`                                                    |
+|                | Render (`server/`)                      | Vercel (`client/`)                                                                |
+| -------------- | --------------------------------------- | --------------------------------------------------------------------------------- |
+| Root Directory | `server`                                | `client`                                                                          |
+| Builds when    | Build Filter `server/**` changes        | Ignored Build Step `git diff HEAD^ HEAD --quiet -- .` finds a change in `client/` |
+| Runtime        | `NODE_VERSION=22`                       | Node 24                                                                           |
+| Build          | `npm ci --include=dev && npm run build` | `npm run build` → `dist/`                                                         |
+| Start / serve  | `npm start`, health check `/api/health` | Static `dist/` + `vercel.json`                                                    |
 
 `--include=dev` is needed because `NODE_ENV=production` makes `npm ci` skip dev dependencies, and
-the build needs `tsc` and the seed needs `tsx`.
+the build needs `tsc`. The build no longer seeds: with a real database, a seed on every deploy would wipe it. In production
+`npm run seed` only fills an empty database, so it is harmless if an old build command still runs it.
 
 **Environment variables**
 
@@ -518,7 +519,7 @@ the build needs `tsc` and the seed needs `tsx`.
 | Render                          | `NODE_VERSION`                          | `22`                                                                           |
 | Render                          | `JWT_SECRET`                            | generated by Render                                                            |
 | Render                          | `JWT_EXPIRES_IN`                        | token lifetime                                                                 |
-| Render                          | `DATA_FILE`                             | path of the JSON data file                                                     |
+| Render                          | `DATABASE_URL`                          | Neon connection string (project `kanbot`, branch `main`, Frankfurt)            |
 | Render                          | `CLIENT_ORIGIN`                         | `https://kanbot-ai.vercel.app`                                                 |
 | Render                          | `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL` | a real model (no "Mock AI" badge)                                              |
 | Vercel                          | `VITE_API_URL`                          | `/api`                                                                         |
@@ -548,14 +549,15 @@ work), `Cache-Control: public, max-age=31536000, immutable` for the hashed files
 `/assets/`, and basic security headers (`X-Content-Type-Options: nosniff`,
 `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`).
 
-**Data.** The server keeps everything in one JSON file and can't be changed (plan §2). Render's
-free tier has no persistent disk, so the file is rebuilt from the seed on every server deploy or
-restart: anything created on the live app is temporary, and the demo account
-`demo@kanbot.dev` / `password123` always exists.
+**Data.** The server stores users, projects, sprints and todos in Postgres tables on Neon (free
+plan, project `kanbot`, region `aws-eu-central-1`, next to Render's Frankfurt). Migrations run
+when the server starts. The demo account `demo@kanbot.dev` / `password123` is created by
+`npm run seed` on an empty database; development work uses the Neon branch `dev`, never `main`.
+Without `DATABASE_URL` the server uses an embedded PGlite database on local disk (development,
+tests, and a fallback that resets on Render).
 
 **Keeping it awake.** A free Render instance spins down after 15 minutes without traffic. Waking it
-takes about 50 s — longer than the client's 15 s request timeout — and the restart also resets the
-data. An UptimeRobot monitor requests `/api/health` every 5 minutes so it stays up.
+takes about 50 s — longer than the client's 15 s request timeout. An UptimeRobot monitor requests `/api/health` every 5 minutes so it stays up.
 
 ## 13. Demo
 

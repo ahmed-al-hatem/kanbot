@@ -1,11 +1,11 @@
 # Kanbot API
 
-Express 5 + TypeScript. JSON-file database. JWT auth. AI assistant through any OpenAI-compatible API, with a free built-in mock.
+Express 5 + TypeScript. Postgres (Neon in production, embedded PGlite locally). JWT auth. AI assistant through any OpenAI-compatible API, with a free built-in mock.
 
 ```bash
 npm install
 cp .env.example .env
-npm run seed     # reset DB: demo@kanbot.dev / password123 (2 projects, 3 sprints, 24 todos)
+npm run seed     # reset DB: demo@kanbot.dev / password123 (2 projects, 3 sprints, 24 todos); production: empty DB only
 npm run dev      # http://localhost:4000/api (auto-reload)
 npm run smoke    # end-to-end test of every endpoint on a temp DB
 npm run typecheck
@@ -13,7 +13,8 @@ npm run typecheck
 
 - **API reference:** [docs/IMPLEMENTATION-PLAN.en.md §4](../docs/IMPLEMENTATION-PLAN.en.md#4-backend-api-design)
 - **Types (the contract):** [`src/types/api.ts`](src/types/api.ts). Copy this file into the frontend.
-- **Data:** `data/db.json`. Delete it or re-seed to start fresh.
+- **Data:** Postgres. Set `DATABASE_URL` to use a real server (Neon); leave it empty to use embedded PGlite in `data/pglite` (no install needed). Delete that folder or re-seed to start fresh. Schema: [`src/db/migrations.ts`](src/db/migrations.ts), applied on startup.
+- **Smoke test on Postgres:** `SMOKE_DATABASE_URL=<empty database> npm run smoke` (it creates users there; use a Neon dev branch, never `main`).
 
 ## AI configuration
 
@@ -31,7 +32,7 @@ src/
 ├── app.ts / index.ts        # express app, routes mounting, startup
 ├── config/env.ts            # validated environment
 ├── types/api.ts             # API contract (shared with the client)
-├── db/store.ts              # JSON-file store + record types
+├── db/                      # client.ts (pg / PGlite), migrations.ts, repo.ts (all SQL), records.ts
 ├── services/board.service.ts# ownership checks, ordering, sprint stats, serializers
 ├── routes/                  # auth, projects, todos, sprints, ai (+ zod schemas)
 ├── ai/                      # client.ts (OpenAI-compatible fetch), assistant.service.ts (real + mock)
