@@ -487,7 +487,7 @@ every PR and on `main`; `e2e` after it (server `npm ci` + `.env` from the exampl
 - **Arabic — edge scroll by touch:** the RTL board edge scroll is checked with a mouse drag in e2e (900px); a long-press touch drag toward the left edge is checked in code only.
 - **Arabic — e2e texts are copied:** `e2e/*.ar.spec.ts` and `e2e/arabic.ts` repeat Arabic strings from `ar.ts` (Node can't import it: it loads the font CSS); a wording change there needs the same change in the specs.
 - **Deployment — data resets:** the live API stores its data in a JSON file on Render's free tier, which has no persistent disk, so every server deploy or restart resets it to the seed (the demo account always exists). See [§12](#12-deployment).
-- **Deployment — shared auth rate limit:** the server doesn't set `trust proxy`, so behind Render's proxy every visitor shares one IP for the auth limiter (50 requests / 15 min). A busy demo can get 429 on log in / sign up for everyone until the window passes.
+- **Deployment — auth rate limit behind proxies:** the server trusts one proxy hop (`TRUST_PROXY=1`, safe against spoofed `X-Forwarded-For`). Render doesn't document how many proxies it puts in front of a service, and Vercel's `/api` rewrite adds one more, so one hop may still key requests on a proxy address and let visitors share the auth limiter (50 requests / 15 min). Raise `TRUST_PROXY` on Render only after measuring the real hop count.
 - **Deployment — real AI limits:** the live API uses a real model on a free plan; once its daily limit is reached the AI returns 429 / 502, and the UI shows the server's message with Try again.
 
 ## 12. Deployment

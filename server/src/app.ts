@@ -14,6 +14,10 @@ import type { HealthResponse } from './types/api.js';
 
 export function createApp() {
   const app = express();
+  // Render (and Vercel's /api rewrite) put proxies in front of us. Without this,
+  // req.ip is the proxy's address, so every visitor shares one rate-limit bucket
+  // and express-rate-limit logs ERR_ERL_UNEXPECTED_X_FORWARDED_FOR.
+  app.set('trust proxy', env.TRUST_PROXY);
 
   app.use(helmet());
   app.use(cors({ origin: env.clientOrigins }));
