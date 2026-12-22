@@ -34,7 +34,7 @@ npm run smoke             # optional: tests every endpoint on a throwaway DB
   ```
   Restart the server. `GET /api/ai/status` now returns `{ "mode": "ai", "model": "…" }`.
 
-The data lives in `server/data/db.json` (a JSON file). Delete it or run `npm run seed` to start over.
+The data lives in Postgres: Neon when `DATABASE_URL` is set, otherwise an embedded PGlite database in `server/data/pglite`. Run `npm run seed` to start over.
 
 ---
 

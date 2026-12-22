@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
-import { db, type ProjectRecord, type TodoRecord } from '../db/store.js';
+import { db, type Queryable } from '../db/client.js';
+import type { ProjectRecord, TodoRecord } from '../db/records.js';
+import { projects, todos as todosRepo } from '../db/repo.js';
 import { currentUser } from '../middleware/auth.js';
 import { parse } from '../middleware/validate.js';
 import {
@@ -11,11 +13,10 @@ import {
   byOrder,
   getProject,
   getTodo,
-  listOf,
   moveTodo,
   nextOrder,
   now,
-  renumber,
+  renumberList,
   toTodo,
 } from '../services/board.service.js';
 import type { BulkCreateTodosResponse, TodoListResponse } from '../types/api.js';
@@ -27,8 +28,11 @@ export const todosRouter = Router();
 
 type CreateInput = z.infer<typeof createTodoSchema>;
 
-/** Builds a record appended at the end of its list. Call inside db.write. */
-function buildTodo(project: ProjectRecord, input: CreateInput): TodoRecord {
+/**
+ * Inserts a todo at the end of its list and takes the project's next todo number.
+ * Run inside a transaction that holds the project lock; save the project afterwards.
+ */
+async function insertTodo(q: Queryable, project: ProjectRecord, input: CreateInput): Promise<TodoRecord> {
   const todo: TodoRecord = {
     id: randomUUID(),
     projectId: project.id,
@@ -48,7 +52,8 @@ function buildTodo(project: ProjectRecord, input: CreateInput): TodoRecord {
     completedAt: null,
   };
   applyStatus(todo, input.status);
-  todo.order = nextOrder(todo);
+  todo.order = await nextOrder(q, todo);
+  await todosRepo.insert(q, todo);
   return todo;
 }
 
@@ -62,22 +67,18 @@ const listQuery = z.object({
   search: z.string().trim().max(100).optional(),
 });
 
-todosRouter.get('/projects/:projectId/todos', (req, res) => {
-  const project = getProject(currentUser(req).id, req.params.projectId);
+todosRouter.get('/projects/:projectId/todos', async (req, res) => {
+  const project = await getProject(db, currentUser(req).id, req.params.projectId);
   const q = parse(listQuery, req.query);
-  const search = q.search?.toLowerCase();
-  const todos = db.data.todos
-    .filter((t) => t.projectId === project.id)
-    .filter((t) => q.sprintId === undefined || t.sprintId === (q.sprintId === 'backlog' ? null : q.sprintId))
-    .filter((t) => !q.status || t.status === q.status)
-    .filter((t) => !q.priority || t.priority === q.priority)
-    .filter((t) => !q.type || t.type === q.type)
-    .filter(
-      (t) =>
-        !search ||
-        [t.key, t.title, t.description, ...t.labels].some((field) => field.toLowerCase().includes(search)),
-    )
-    .sort((a, b) =>
+  const found = await todosRepo.search(db, project.id, {
+    sprintId: q.sprintId === undefined ? undefined : q.sprintId === 'backlog' ? null : q.sprintId,
+    status: q.status,
+    priority: q.priority,
+    type: q.type,
+    search: q.search || undefined,
+  });
+  // Grouped by sprint (backlog first), then by board column, then by position.
+  const todos = found.sort((a, b) =>
       a.sprintId === b.sprintId
         ? (a.sprintId === null ? 0 : STATUS_RANK[a.status]! - STATUS_RANK[b.status]!) || byOrder(a, b)
         : (a.sprintId ?? '').localeCompare(b.sprintId ?? ''),
@@ -85,65 +86,65 @@ todosRouter.get('/projects/:projectId/todos', (req, res) => {
   res.json({ todos: todos.map(toTodo) } satisfies TodoListResponse);
 });
 
-todosRouter.post('/projects/:projectId/todos', (req, res) => {
-  const project = getProject(currentUser(req).id, req.params.projectId);
+todosRouter.post('/projects/:projectId/todos', async (req, res) => {
   const body = parse(createTodoSchema, req.body);
-  assertOpenSprint(project.id, body.sprintId);
-  const todo = db.write((d) => {
-    const t = buildTodo(project, body);
-    d.todos.push(t);
+  const todo = await db.transaction(async (q) => {
+    const project = await getProject(q, currentUser(req).id, req.params.projectId, true);
+    await assertOpenSprint(q, project.id, body.sprintId);
+    const t = await insertTodo(q, project, body);
     project.updatedAt = now();
+    await projects.update(q, project);
     return t;
   });
   res.status(201).json({ todo: toTodo(todo) });
 });
 
-todosRouter.post('/projects/:projectId/todos/bulk', (req, res) => {
-  const project = getProject(currentUser(req).id, req.params.projectId);
+todosRouter.post('/projects/:projectId/todos/bulk', async (req, res) => {
   const body = parse(z.object({ todos: z.array(createTodoSchema).min(1).max(50) }), req.body);
-  body.todos.forEach((t, i) => assertOpenSprint(project.id, t.sprintId, `todos.${i}.sprintId`));
-  const todos = db.write((d) => {
-    const created = body.todos.map((input) => {
-      const t = buildTodo(project, input);
-      d.todos.push(t); // push one by one so nextOrder sees the previous ones
-      return t;
-    });
+  const todos = await db.transaction(async (q) => {
+    const project = await getProject(q, currentUser(req).id, req.params.projectId, true);
+    for (const [i, t] of body.todos.entries()) await assertOpenSprint(q, project.id, t.sprintId, `todos.${i}.sprintId`);
+    const created: TodoRecord[] = [];
+    // One by one so nextOrder sees the previous ones.
+    for (const input of body.todos) created.push(await insertTodo(q, project, input));
     project.updatedAt = now();
+    await projects.update(q, project);
     return created;
   });
   res.status(201).json({ todos: todos.map(toTodo) } satisfies BulkCreateTodosResponse);
 });
 
-todosRouter.get('/todos/:todoId', (req, res) => {
-  const { todo } = getTodo(currentUser(req).id, req.params.todoId);
+todosRouter.get('/todos/:todoId', async (req, res) => {
+  const { todo } = await getTodo(db, currentUser(req).id, req.params.todoId);
   res.json({ todo: toTodo(todo) });
 });
 
-todosRouter.patch('/todos/:todoId', (req, res) => {
-  const { todo, project } = getTodo(currentUser(req).id, req.params.todoId);
+todosRouter.patch('/todos/:todoId', async (req, res) => {
   const { sprintId, status: newStatus, ...fields } = parse(updateTodoSchema, req.body);
-  const sprintChanges = sprintId !== undefined && sprintId !== todo.sprintId;
-  if (sprintChanges || (newStatus && newStatus !== todo.status)) assertMovable(todo);
-  if (sprintChanges) assertOpenSprint(project.id, sprintId);
+  const todo = await db.transaction(async (q) => {
+    const { todo, project } = await getTodo(q, currentUser(req).id, req.params.todoId, true);
+    const sprintChanges = sprintId !== undefined && sprintId !== todo.sprintId;
+    if (sprintChanges || (newStatus && newStatus !== todo.status)) await assertMovable(q, todo);
+    if (sprintChanges) await assertOpenSprint(q, project.id, sprintId);
 
-  db.write(() => {
     Object.assign(todo, fields, { updatedAt: now() });
     const targetSprint = sprintId === undefined ? todo.sprintId : sprintId;
     const targetStatus = newStatus ?? todo.status;
     const listChanges = targetSprint !== todo.sprintId || (targetSprint !== null && targetStatus !== todo.status);
     if (listChanges) {
       // Moving to another list: append at the end of it.
-      moveTodo(todo, { sprintId: targetSprint, status: targetStatus, position: Number.MAX_SAFE_INTEGER });
+      await moveTodo(q, todo, { sprintId: targetSprint, status: targetStatus, position: Number.MAX_SAFE_INTEGER });
     } else {
       applyStatus(todo, targetStatus); // backlog todos can change status without moving
+      await todosRepo.update(q, todo);
     }
-    project.updatedAt = now();
+    await projects.touch(q, project.id, now());
+    return todo;
   });
   res.json({ todo: toTodo(todo) });
 });
 
-todosRouter.post('/todos/:todoId/move', (req, res) => {
-  const { todo, project } = getTodo(currentUser(req).id, req.params.todoId);
+todosRouter.post('/todos/:todoId/move', async (req, res) => {
   const body = parse(
     z.object({
       sprintId: z.string().nullable().optional(),
@@ -152,21 +153,23 @@ todosRouter.post('/todos/:todoId/move', (req, res) => {
     }),
     req.body,
   );
-  assertMovable(todo);
-  const sprintId = body.sprintId === undefined ? todo.sprintId : body.sprintId;
-  if (sprintId !== todo.sprintId) assertOpenSprint(project.id, sprintId);
-  db.write(() => {
-    moveTodo(todo, { sprintId, status: body.status ?? todo.status, position: body.position });
-    project.updatedAt = now();
+  const todo = await db.transaction(async (q) => {
+    const { todo, project } = await getTodo(q, currentUser(req).id, req.params.todoId, true);
+    await assertMovable(q, todo);
+    const sprintId = body.sprintId === undefined ? todo.sprintId : body.sprintId;
+    if (sprintId !== todo.sprintId) await assertOpenSprint(q, project.id, sprintId);
+    await moveTodo(q, todo, { sprintId, status: body.status ?? todo.status, position: body.position });
+    await projects.touch(q, project.id, now());
+    return todo;
   });
   res.json({ todo: toTodo(todo) });
 });
 
-todosRouter.delete('/todos/:todoId', (req, res) => {
-  const { todo } = getTodo(currentUser(req).id, req.params.todoId);
-  db.write((d) => {
-    d.todos = d.todos.filter((t) => t.id !== todo.id);
-    renumber(listOf(todo));
+todosRouter.delete('/todos/:todoId', async (req, res) => {
+  await db.transaction(async (q) => {
+    const { todo } = await getTodo(q, currentUser(req).id, req.params.todoId, true);
+    await todosRepo.delete(q, todo.id);
+    await renumberList(q, todo);
   });
   res.status(204).end();
 });

@@ -6,7 +6,9 @@
  */
 import { z } from 'zod';
 import { env } from '../config/env.js';
-import { db, type ProjectRecord, type SprintRecord, type TodoRecord } from '../db/store.js';
+import { db } from '../db/client.js';
+import type { ProjectRecord, SprintRecord, TodoRecord } from '../db/records.js';
+import { todos as todosRepo } from '../db/repo.js';
 import { activeSprintOf, byOrder, statsFor, todosOfSprint } from '../services/board.service.js';
 import {
   STORY_POINTS,
@@ -30,19 +32,18 @@ function snapPoints(n: unknown): StoryPoints | null {
   return STORY_POINTS.reduce((best, p) => (Math.abs(p - n) < Math.abs(best - n) ? p : best), STORY_POINTS[0]);
 }
 
-const backlogOf = (projectId: string) =>
-  db.data.todos.filter((t) => t.projectId === projectId && t.sprintId === null).sort(byOrder);
+const backlogOf = (projectId: string) => todosRepo.backlog(db, projectId);
 
 const line = (t: TodoRecord) =>
   `- ${t.key} [id:${t.id}] "${t.title}" (${t.type}, ${t.priority}, ${t.storyPoints ?? '?'} pts, ${t.status})`;
 
 /** A compact text snapshot of the project, given to the LLM as context. */
-function projectContext(project: ProjectRecord): string {
-  const backlog = backlogOf(project.id);
-  const active = activeSprintOf(project.id);
+async function projectContext(project: ProjectRecord): Promise<string> {
+  const backlog = await backlogOf(project.id);
+  const active = await activeSprintOf(db, project.id);
   const parts = [`Project: ${project.name} (key ${project.key})`, project.description && `Description: ${project.description}`];
   if (active) {
-    const todos = todosOfSprint(active.id);
+    const todos = await todosOfSprint(db, active.id);
     const s = statsFor(todos);
     parts.push(
       `Active sprint: ${active.name}, goal "${active.goal || 'none'}", ${active.startDate} → ${active.endDate}, ` +
@@ -85,7 +86,7 @@ export async function generateTodos(project: ProjectRecord, prompt: string, coun
         'Titles are short and start with a verb. Descriptions are 1–3 sentences with acceptance criteria. ' +
         `Return exactly ${count} todos. Do not repeat todos that already exist in the backlog.`,
     },
-    { role: 'user', content: `${projectContext(project)}\n\nFeature request:\n${prompt}` },
+    { role: 'user', content: `${await projectContext(project)}\n\nFeature request:\n${prompt}` },
   ]);
   const parsed = draftSchema.safeParse(extractJson(reply));
   if (!parsed.success) return mockGenerateTodos(prompt, count); // be forgiving: never leave the user empty-handed
@@ -140,7 +141,7 @@ const planSchema = z.object({
 });
 
 export async function planSprint(project: ProjectRecord, capacity: number, focus?: string): Promise<SprintPlan> {
-  const backlog = backlogOf(project.id);
+  const backlog = await backlogOf(project.id);
   if (backlog.length === 0) {
     return { goal: focus ?? '', todoIds: [], totalPoints: 0, reasoning: 'The backlog is empty. Add some todos first.' };
   }
@@ -155,7 +156,7 @@ export async function planSprint(project: ProjectRecord, capacity: number, focus
         'Use the exact todo ids from the backlog list (the value after "id:"). ' +
         'Reply with JSON only: {"goal": string (one sentence sprint goal), "todoIds": string[] (in suggested order), "reasoning": string (2–4 sentences)}.',
     },
-    { role: 'user', content: `${projectContext(project)}\n\nCapacity: ${capacity} points.${focus ? `\nFocus: ${focus}` : ''}` },
+    { role: 'user', content: `${await projectContext(project)}\n\nCapacity: ${capacity} points.${focus ? `\nFocus: ${focus}` : ''}` },
   ]);
   const parsed = planSchema.safeParse(extractJson(reply));
   if (!parsed.success) return mockPlanSprint(backlog, capacity, focus);
@@ -217,7 +218,7 @@ function mockPlanSprint(backlog: TodoRecord[], capacity: number, focus?: string)
 // ─────────────────────────── 3. Summarize sprint ───────────────────────────
 
 export async function summarizeSprint(project: ProjectRecord, sprint: SprintRecord): Promise<string> {
-  const todos = todosOfSprint(sprint.id);
+  const todos = await todosOfSprint(db, sprint.id);
   const stats = sprint.completedStats ?? { ...statsFor(todos), carriedOver: 0 };
   const done = todos.filter((t) => t.status === 'done');
   const open = todos.filter((t) => t.status !== 'done');
@@ -283,6 +284,7 @@ export async function summarizeSprint(project: ProjectRecord, sprint: SprintReco
 
 export async function chat(project: ProjectRecord, messages: ChatMessage[]): Promise<string> {
   if (!env.aiEnabled) return mockChat(project, messages.at(-1)!.content);
+  const context = await projectContext(project);
   return complete(
     [
       {
@@ -292,7 +294,7 @@ export async function chat(project: ProjectRecord, messages: ChatMessage[]): Pro
           'answer questions about them, suggest todos, help prioritize and plan. Be concise and use Markdown. ' +
           'You cannot change data yourself: when the user wants todos created, a sprint planned or summarized, tell them to use the ' +
           '"Create todos", "Plan sprint" or "Summarize sprint" buttons. Politely refuse unrelated topics.\n\n' +
-          projectContext(project),
+          context,
       },
       ...messages,
     ],
@@ -300,10 +302,10 @@ export async function chat(project: ProjectRecord, messages: ChatMessage[]): Pro
   );
 }
 
-function mockChat(project: ProjectRecord, question: string): string {
+async function mockChat(project: ProjectRecord, question: string): Promise<string> {
   const q = question.toLowerCase();
-  const active = activeSprintOf(project.id);
-  const backlog = backlogOf(project.id);
+  const active = await activeSprintOf(db, project.id);
+  const backlog = await backlogOf(project.id);
 
   if (/\b(create|add|generate|new)\b.*\b(todo|task|story|stories|tasks|todos)\b/.test(q)) {
     return 'I can draft todos for you! Click **Create todos**, describe the feature, and I will suggest a list you can review before saving.';
@@ -313,7 +315,7 @@ function mockChat(project: ProjectRecord, question: string): string {
   }
   if (/sprint|progress|status|how.*(going|doing)/.test(q)) {
     if (!active) return 'There is no active sprint right now. Plan one from the backlog and press **Start sprint**.';
-    const s = statsFor(todosOfSprint(active.id));
+    const s = statsFor(await todosOfSprint(db, active.id));
     return [
       `**${active.name}** (${active.startDate} → ${active.endDate})${active.goal ? ` — goal: _${active.goal}_` : ''}`,
       '',
