@@ -10,6 +10,19 @@ const schema = z.object({
   // Postgres connection string (Neon in production). Empty → embedded PGlite in PGLITE_DIR.
   DATABASE_URL: z.string().trim().default(''),
   PGLITE_DIR: z.string().default('./data/pglite'),
+  // How many reverse proxies sit in front of the app (Express `trust proxy`).
+  // A hop count, `false`, or a comma-separated list of proxy IPs/subnets.
+  // `true` is refused: it trusts any X-Forwarded-For a client sends.
+  TRUST_PROXY: z
+    .string()
+    .trim()
+    .default('1')
+    .refine((v) => v.toLowerCase() !== 'true', 'TRUST_PROXY=true trusts spoofed IPs; use a hop count instead')
+    .transform((v): boolean | number | string => {
+      if (v.toLowerCase() === 'false') return false;
+      if (/^\d+$/.test(v)) return Number(v);
+      return v;
+    }),
   // AI — leave AI_API_KEY empty to use the built-in mock assistant.
   AI_API_KEY: z.string().default(''),
   AI_BASE_URL: z.string().default('https://openrouter.ai/api/v1'),
