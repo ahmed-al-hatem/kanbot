@@ -17,6 +17,11 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     });
     return;
   }
+  // Postgres unique violation: two requests raced past the same "already exists" check.
+  if (typeof err === 'object' && err !== null && (err as { code?: unknown }).code === '23505') {
+    res.status(409).json({ error: { code: 'CONFLICT', message: 'This already exists. Refresh and try again.' } });
+    return;
+  }
   console.error(err);
   res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Something went wrong on our side.' } });
 };

@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
-import { db, type SprintRecord } from '../db/store.js';
+import { db } from '../db/client.js';
+import type { SprintRecord } from '../db/records.js';
+import { projects, sprints as sprintsRepo, todos as todosRepo } from '../db/repo.js';
 import { badRequest, conflict } from '../lib/errors.js';
 import { currentUser } from '../middleware/auth.js';
 import { parse } from '../middleware/validate.js';
@@ -10,10 +12,9 @@ import {
   addDays,
   getProject,
   getSprint,
-  listOf,
   moveTodo,
   now,
-  renumber,
+  renumberList,
   sortSprints,
   statsFor,
   today,
@@ -38,14 +39,13 @@ function assertDates(startDate: string | null | undefined, endDate: string | nul
   if (startDate && endDate && endDate < startDate) throw badRequest('End date must be on or after the start date', 'endDate');
 }
 
-sprintsRouter.get('/projects/:projectId/sprints', (req, res) => {
-  const project = getProject(currentUser(req).id, req.params.projectId);
-  const sprints = sortSprints(db.data.sprints.filter((s) => s.projectId === project.id));
-  res.json({ sprints: sprints.map(toSprint) } satisfies SprintListResponse);
+sprintsRouter.get('/projects/:projectId/sprints', async (req, res) => {
+  const project = await getProject(db, currentUser(req).id, req.params.projectId);
+  const sprints = sortSprints(await sprintsRepo.ofProject(db, project.id));
+  res.json({ sprints: await Promise.all(sprints.map((s) => toSprint(db, s))) } satisfies SprintListResponse);
 });
 
-sprintsRouter.post('/projects/:projectId/sprints', (req, res) => {
-  const project = getProject(currentUser(req).id, req.params.projectId);
+sprintsRouter.post('/projects/:projectId/sprints', async (req, res) => {
   const body = parse(
     z.object({
       name: fields.name.optional(),
@@ -57,14 +57,16 @@ sprintsRouter.post('/projects/:projectId/sprints', (req, res) => {
     req.body,
   );
   assertDates(body.startDate, body.endDate);
-  const todos = body.todoIds.map((id, i) => {
-    const todo = db.data.todos.find((t) => t.id === id && t.projectId === project.id);
-    if (!todo) throw badRequest('Todo not found', `todoIds.${i}`);
-    if (todo.sprintId !== null) throw badRequest(`${todo.key} is not in the backlog`, `todoIds.${i}`);
-    return todo;
-  });
 
-  const sprint = db.write(() => {
+  const sprint = await db.transaction(async (q) => {
+    const project = await getProject(q, currentUser(req).id, req.params.projectId, true);
+    const todos = [];
+    for (const [i, id] of body.todoIds.entries()) {
+      const todo = await todosRepo.inProject(q, project.id, id);
+      if (!todo) throw badRequest('Todo not found', `todoIds.${i}`);
+      if (todo.sprintId !== null) throw badRequest(`${todo.key} is not in the backlog`, `todoIds.${i}`);
+      todos.push(todo);
+    }
     const s: SprintRecord = {
       id: randomUUID(),
       projectId: project.id,
@@ -81,87 +83,94 @@ sprintsRouter.post('/projects/:projectId/sprints', (req, res) => {
       updatedAt: now(),
     };
     project.nextSprintNumber++;
-    db.data.sprints.push(s);
-    for (const todo of todos) moveTodo(todo, { sprintId: s.id, status: todo.status, position: Number.MAX_SAFE_INTEGER });
     project.updatedAt = now();
+    await projects.update(q, project);
+    await sprintsRepo.insert(q, s);
+    for (const todo of todos) await moveTodo(q, todo, { sprintId: s.id, status: todo.status, position: Number.MAX_SAFE_INTEGER });
     return s;
   });
-  res.status(201).json({ sprint: toSprint(sprint) });
+  res.status(201).json({ sprint: await toSprint(db, sprint) });
 });
 
-sprintsRouter.get('/sprints/:sprintId', (req, res) => {
-  const { sprint } = getSprint(currentUser(req).id, req.params.sprintId);
-  res.json({ sprint: toSprint(sprint) });
+sprintsRouter.get('/sprints/:sprintId', async (req, res) => {
+  const { sprint } = await getSprint(db, currentUser(req).id, req.params.sprintId);
+  res.json({ sprint: await toSprint(db, sprint) });
 });
 
 /** The board: the sprint plus its todos grouped by status column. */
-sprintsRouter.get('/sprints/:sprintId/todos', (req, res) => {
-  const { sprint } = getSprint(currentUser(req).id, req.params.sprintId);
+sprintsRouter.get('/sprints/:sprintId/todos', async (req, res) => {
+  const { sprint } = await getSprint(db, currentUser(req).id, req.params.sprintId);
   const columns = Object.fromEntries(TODO_STATUSES.map((s) => [s, [] as Todo[]])) as Record<TodoStatus, Todo[]>;
-  for (const todo of todosOfSprint(sprint.id)) columns[todo.status].push(toTodo(todo));
-  res.json({ sprint: toSprint(sprint), columns } satisfies SprintBoardResponse);
+  for (const todo of await todosOfSprint(db, sprint.id)) columns[todo.status].push(toTodo(todo));
+  res.json({ sprint: await toSprint(db, sprint), columns } satisfies SprintBoardResponse);
 });
 
-sprintsRouter.patch('/sprints/:sprintId', (req, res) => {
-  const { sprint, project } = getSprint(currentUser(req).id, req.params.sprintId);
+sprintsRouter.patch('/sprints/:sprintId', async (req, res) => {
   const body = parse(z.object(fields).partial(), req.body);
-  assertDates(body.startDate === undefined ? sprint.startDate : body.startDate, body.endDate === undefined ? sprint.endDate : body.endDate);
-  db.write(() => {
+  const sprint = await db.transaction(async (q) => {
+    const { sprint, project } = await getSprint(q, currentUser(req).id, req.params.sprintId, true);
+    assertDates(body.startDate === undefined ? sprint.startDate : body.startDate, body.endDate === undefined ? sprint.endDate : body.endDate);
     Object.assign(sprint, body, { updatedAt: now() });
-    project.updatedAt = now();
+    await sprintsRepo.update(q, sprint);
+    await projects.touch(q, project.id, now());
+    return sprint;
   });
-  res.json({ sprint: toSprint(sprint) });
+  res.json({ sprint: await toSprint(db, sprint) });
 });
 
 /** Only planned sprints can be deleted; their todos go back to the end of the backlog. */
-sprintsRouter.delete('/sprints/:sprintId', (req, res) => {
-  const { sprint } = getSprint(currentUser(req).id, req.params.sprintId);
-  if (sprint.status !== 'planned') throw conflict('Only planned sprints can be deleted.');
-  db.write((d) => {
-    for (const todo of todosOfSprint(sprint.id)) {
-      moveTodo(todo, { sprintId: null, status: todo.status, position: Number.MAX_SAFE_INTEGER });
+sprintsRouter.delete('/sprints/:sprintId', async (req, res) => {
+  await db.transaction(async (q) => {
+    const { sprint } = await getSprint(q, currentUser(req).id, req.params.sprintId, true);
+    if (sprint.status !== 'planned') throw conflict('Only planned sprints can be deleted.');
+    for (const todo of await todosOfSprint(q, sprint.id)) {
+      await moveTodo(q, todo, { sprintId: null, status: todo.status, position: Number.MAX_SAFE_INTEGER });
     }
-    d.sprints = d.sprints.filter((s) => s.id !== sprint.id);
+    await sprintsRepo.delete(q, sprint.id);
   });
   res.status(204).end();
 });
 
-sprintsRouter.post('/sprints/:sprintId/start', (req, res) => {
-  const { sprint, project } = getSprint(currentUser(req).id, req.params.sprintId);
+sprintsRouter.post('/sprints/:sprintId/start', async (req, res) => {
   const body = parse(z.object({ startDate: dateOnly.optional(), endDate: dateOnly.optional() }), req.body ?? {});
-  if (sprint.status !== 'planned') throw conflict('Only planned sprints can be started.');
-  const active = activeSprintOf(project.id);
-  if (active) throw conflict(`"${active.name}" is still active. Complete it before starting another sprint.`);
-  const startDate = body.startDate ?? sprint.startDate ?? today();
-  const endDate = body.endDate ?? (sprint.endDate && sprint.endDate >= startDate ? sprint.endDate : addDays(startDate, 14));
-  assertDates(startDate, endDate);
-  db.write(() => {
+  const sprint = await db.transaction(async (q) => {
+    const { sprint, project } = await getSprint(q, currentUser(req).id, req.params.sprintId, true);
+    if (sprint.status !== 'planned') throw conflict('Only planned sprints can be started.');
+    const active = await activeSprintOf(q, project.id);
+    if (active) throw conflict(`"${active.name}" is still active. Complete it before starting another sprint.`);
+    const startDate = body.startDate ?? sprint.startDate ?? today();
+    const endDate = body.endDate ?? (sprint.endDate && sprint.endDate >= startDate ? sprint.endDate : addDays(startDate, 14));
+    assertDates(startDate, endDate);
     Object.assign(sprint, { status: 'active', startDate, endDate, startedAt: now(), updatedAt: now() });
-    project.updatedAt = now();
+    await sprintsRepo.update(q, sprint);
+    await projects.touch(q, project.id, now());
+    return sprint;
   });
-  res.json({ sprint: toSprint(sprint) });
+  res.json({ sprint: await toSprint(db, sprint) });
 });
 
-sprintsRouter.post('/sprints/:sprintId/complete', (req, res) => {
-  const { sprint, project } = getSprint(currentUser(req).id, req.params.sprintId);
+sprintsRouter.post('/sprints/:sprintId/complete', async (req, res) => {
   const body = parse(z.object({ moveUnfinishedTo: z.string().min(1).default('backlog') }), req.body ?? {});
-  if (sprint.status !== 'active') throw conflict('Only the active sprint can be completed.');
+  const sprint = await db.transaction(async (q) => {
+    const { sprint, project } = await getSprint(q, currentUser(req).id, req.params.sprintId, true);
+    if (sprint.status !== 'active') throw conflict('Only the active sprint can be completed.');
 
-  let target: string | null = null;
-  if (body.moveUnfinishedTo !== 'backlog') {
-    const next = db.data.sprints.find((s) => s.id === body.moveUnfinishedTo && s.projectId === project.id);
-    if (!next || next.status !== 'planned') throw badRequest('Choose the backlog or a planned sprint', 'moveUnfinishedTo');
-    target = next.id;
-  }
+    let target: string | null = null;
+    if (body.moveUnfinishedTo !== 'backlog') {
+      const next = await sprintsRepo.inProject(q, project.id, body.moveUnfinishedTo);
+      if (!next || next.status !== 'planned') throw badRequest('Choose the backlog or a planned sprint', 'moveUnfinishedTo');
+      target = next.id;
+    }
 
-  const todos = todosOfSprint(sprint.id);
-  const unfinished = todos.filter((t) => t.status !== 'done');
-  db.write(() => {
+    const todos = await todosOfSprint(q, sprint.id);
+    const unfinished = todos.filter((t) => t.status !== 'done');
     sprint.completedStats = { ...statsFor(todos), carriedOver: unfinished.length };
-    for (const todo of unfinished) moveTodo(todo, { sprintId: target, status: todo.status, position: Number.MAX_SAFE_INTEGER });
-    renumber(listOf({ projectId: project.id, sprintId: sprint.id, status: 'done' }));
+    for (const todo of unfinished) await moveTodo(q, todo, { sprintId: target, status: todo.status, position: Number.MAX_SAFE_INTEGER });
+    await renumberList(q, { projectId: project.id, sprintId: sprint.id, status: 'done' });
     Object.assign(sprint, { status: 'completed', completedAt: now(), updatedAt: now() });
-    project.updatedAt = now();
+    await sprintsRepo.update(q, sprint);
+    await projects.touch(q, project.id, now());
+    return sprint;
   });
-  res.json({ sprint: toSprint(sprint) });
+  res.json({ sprint: await toSprint(db, sprint) });
 });
